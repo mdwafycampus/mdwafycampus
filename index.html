@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Malik Deenar Wafy Campus — Store Management System</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="theme-color" content="#7f1d1d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MDWC Store" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -101,6 +107,19 @@
       user: null,
       authCode: '',
       portalTab: 'STAFF',
+      selectedLoginName: 'Dr. Lukhman Wafy Al- Azhari',
+      loginUsers: [
+        { name: 'Store Admin', role: 'ADMIN' },
+        { name: 'Dr. Lukhman Wafy Al- Azhari', role: 'STAFF' },
+        { name: 'Arshad Ali Wafy', role: 'STAFF' },
+        { name: 'Musthafa Wafy', role: 'STAFF' },
+        { name: 'Mishab Wafy', role: 'STAFF' },
+        { name: 'Favaz Wafy', role: 'STAFF' },
+        { name: 'Rahees Wafy', role: 'STAFF' },
+        { name: 'Sahal Wafy', role: 'STAFF' },
+        { name: 'Junaid Wafy', role: 'STAFF' },
+        { name: 'Jamsheed Nadvi', role: 'STAFF' }
+      ],
       activeView: 'home', // 'entry' | 'students' | 'payments' | 'transactions' | 'stock' | 'admin'
       sidebarOpen: false,
       adminSubTab: 'items',
@@ -191,9 +210,11 @@
 
       if (action === 'login') {
         const u = findUser(payload.code);
-        if (!u) throw new Error('Invalid or inactive login code.');
+        if (!u || (payload.name && u.name.trim().toLowerCase() !== payload.name.trim().toLowerCase())) {
+          throw new Error('Invalid name or password.');
+        }
         if (payload.portalRole && u.role !== payload.portalRole) {
-          throw new Error(`This code belongs to ${u.role} portal. Please switch portal tab.`);
+          throw new Error(`This account belongs to ${u.role} portal. Please switch portal tab.`);
         }
         state.data = db;
         return { ok: true, user: { userId: u.userId, name: u.name, role: u.role }, data: db };
@@ -493,10 +514,22 @@
 
               <div>
                 <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
-                  ${isStaff ? 'Teacher / Staff Login Code' : 'Admin Login Code'}
+                  ${isStaff ? 'Select Teacher / Staff' : 'Admin Account'}
+                </label>
+                <select id="loginNameSelect" onchange="state.selectedLoginName = this.value;"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-red-600 focus:ring-2 focus:ring-red-600/20 outline-none text-sm font-medium bg-white">
+                  ${state.loginUsers.filter(u => u.role === state.portalTab).map(u => `
+                    <option value="${escapeHtml(u.name)}" ${state.selectedLoginName === u.name ? 'selected' : ''}>${escapeHtml(u.name)}</option>
+                  `).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                  Password
                 </label>
                 <input id="loginCodeInput" type="password" autocomplete="off" required
-                  placeholder="${isStaff ? 'Enter staff code (e.g. STAFF101)' : 'Enter admin code (e.g. ADMIN2026)'}"
+                  placeholder="${isStaff ? 'Enter your staff password (e.g. STAFF101)' : 'Enter admin password (e.g. ADMIN2026)'}"
                   class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-red-600 focus:ring-2 focus:ring-red-600/20 outline-none text-sm font-medium" />
               </div>
 
@@ -1633,17 +1666,21 @@
 
     function switchPortalTab(tab) {
       state.portalTab = tab;
+      const firstMatch = state.loginUsers.find(u => u.role === tab);
+      state.selectedLoginName = firstMatch ? firstMatch.name : '';
       render();
     }
 
     async function handleLogin(e) {
       e.preventDefault();
+      const nameEl = document.getElementById('loginNameSelect');
+      const name = nameEl ? nameEl.value.trim() : state.selectedLoginName;
       const code = document.getElementById('loginCodeInput').value.trim();
-      if (!code) return;
+      if (!code || !name) return;
       state.loading = true;
       render();
       try {
-        const res = await apiCall('login', { code, portalRole: state.portalTab });
+        const res = await apiCall('login', { name, code, portalRole: state.portalTab });
         state.user = res.user;
         state.authCode = code;
         state.activeView = 'home';
@@ -2407,8 +2444,24 @@
       state.apiUrl = savedUrl || DEFAULT_API_URL;
       if (!isLiveMode()) {
         state.data = loadDemoDb();
+        state.loginUsers = state.data.users.filter(u => u.active !== false).map(u => ({ name: u.name, role: u.role }));
+      } else {
+        fetch(`${state.apiUrl.trim()}?action=staffList`)
+          .then(r => r.json())
+          .then(j => {
+            if (j && j.ok && Array.isArray(j.users) && j.users.length > 0) {
+              state.loginUsers = j.users;
+              const first = state.loginUsers.find(u => u.role === state.portalTab);
+              if (first) state.selectedLoginName = first.name;
+              render();
+            }
+          })
+          .catch(() => {});
       }
       render();
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
     })();
   </script>
 </body>
